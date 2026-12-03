@@ -1,4 +1,4 @@
-const CACHE_NAME = 'carpeta-virtual-v4';
+const CACHE_NAME = 'carpeta-virtual-v1';
 
 const ARCHIVOS_OFFLINE = [
   './',
@@ -68,8 +68,9 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || !event.request.url.startsWith(self.location.origin)) {
     return;
   }
+
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-store' })
       .then(response => {
         if (response && response.status === 200) {
           const responseClone = response.clone();
