@@ -362,16 +362,32 @@
     .modal-body {
       flex: 1;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
       overflow: auto;
+      gap: 14px;
     }
 
     .modal-body img {
       max-width: 100%;
-      max-height: 85vh;
+      max-height: 75vh;
       border-radius: 8px;
       box-shadow: 0 8px 25px rgba(0,0,0,0.7);
+    }
+
+    .btn-descargar-visor {
+      padding: 10px 20px;
+      background: linear-gradient(135deg, #d4af37 0%, #aa820a 100%);
+      color: #000;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
 
     .modal-dialog {
@@ -486,6 +502,9 @@
   </div>
   <div class="modal-body">
     <img id="modalImg" src="" alt="Soporte visual">
+    <button class="btn-descargar-visor" onclick="descargarImagenVisor()">
+      📥 Guardar Imagen en el Dispositivo
+    </button>
   </div>
 </div>
 
@@ -525,6 +544,9 @@
     estado: "VERIFICADO / ACTIVO"
   };
 
+  const VERSION_ARCHIVOS = "1";
+  let archivoImagenActual = "";
+
   // =========================================================================
   // 1. ACTIVAR O DESACTIVAR CARPETAS COMPLETAS (true = se ve / false = oculto)
   // =========================================================================
@@ -540,7 +562,6 @@
 
   // =========================================================================
   // 2. ACTIVAR O DESACTIVAR DOCUMENTOS INDIVIDUALES (disponible: true / false)
-  // Si está en false, el documento NO aparecerá ni en pantalla ni en el reporte.
   // =========================================================================
   const EXPEDIENTES_PROGRAMAS = [
     {
@@ -602,7 +623,7 @@
       id: 'laHerencia',
       nombre: 'Expediente La Herencia',
       icono: '📂',
-      voucher: { nombre: 'Voucher y Soportes de Aporte', archivo: 'vouchers_la_herencia.pdf', disponible: true },
+      voucher: { nombre: 'Voucher y Soportes de Aporte', archivo: 'vouchers_la_herencia.pdf', disponible: false },
       legales: [
         { nombre: 'Acuerdo NDA - La Herencia', archivo: 'nda_la_herencia.pdf', disponible: true },
         { nombre: 'CIS - La Herencia', archivo: 'cis_la_herencia.pdf', disponible: false },
@@ -627,11 +648,9 @@
 
     EXPEDIENTES_PROGRAMAS.forEach((prog) => {
       if (PROGRAMAS_ACTIVOS[prog.id]) {
-        // Filtrar documentos disponibles
         const tieneVoucher = prog.voucher && prog.voucher.disponible;
         const legalesActivos = prog.legales.filter(leg => leg.disponible);
 
-        // Si la carpeta no tiene ningún documento en true, tampoco se dibuja
         if (!tieneVoucher && legalesActivos.length === 0) return;
 
         totalCarpetasVisibles++;
@@ -640,7 +659,7 @@
         if (tieneVoucher) {
           seccionVoucherHTML = `
             <span class="sub-seccion-label">🧾 Soporte de Pago:</span>
-            <a href="${prog.voucher.archivo}" target="_blank" class="doc-item">
+            <a href="${prog.voucher.archivo}?v=${VERSION_ARCHIVOS}" target="_blank" class="doc-item">
               <div class="doc-left">
                 <span>📑</span>
                 <span>${prog.voucher.nombre}</span>
@@ -656,7 +675,7 @@
           let itemsLegalesHTML = '';
           legalesActivos.forEach(leg => {
             itemsLegalesHTML += `
-              <a href="${leg.archivo}" target="_blank" class="doc-item">
+              <a href="${leg.archivo}?v=${VERSION_ARCHIVOS}" target="_blank" class="doc-item">
                 <div class="doc-left">
                   <span>📜</span>
                   <span>${leg.nombre}</span>
@@ -809,8 +828,9 @@
     const elTitulo = document.getElementById("modalTitulo");
     const elImg = document.getElementById("modalImg");
     const modal = document.getElementById("modalVisor");
+    archivoImagenActual = archivo;
     if (elTitulo) elTitulo.innerText = titulo;
-    if (elImg) elImg.src = archivo;
+    if (elImg) elImg.src = archivo + "?v=" + VERSION_ARCHIVOS;
     if (modal) modal.classList.remove("hidden");
   }
 
@@ -819,6 +839,22 @@
     const elImg = document.getElementById("modalImg");
     if (modal) modal.classList.add("hidden");
     if (elImg) elImg.src = "";
+    archivoImagenActual = "";
+  }
+
+  function descargarImagenVisor() {
+    if (!archivoImagenActual) return;
+    fetch(archivoImagenActual)
+      .then(res => res.blob())
+      .then(blob => {
+        const a = document.createElement("a");
+        a.href = window.URL.createObjectURL(blob);
+        a.download = archivoImagenActual;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      })
+      .catch(() => window.open(archivoImagenActual, "_blank"));
   }
 
   document.addEventListener("DOMContentLoaded", function() {
@@ -842,15 +878,16 @@
     }
   });
 
-  // REPORTE PDF SOLO CON DOCUMENTOS DISPONIBLES (disponible: true)
+  // REPORTE PDF SOLO CON DOCUMENTOS DISPONIBLES
   function generarReporte() {
     const fecha = new Date().toLocaleDateString("es-CO", { year: 'numeric', month: 'long', day: 'numeric' });
-    const rutaBase = window.location.href.split('?')[0].split('#')[0];
-    const urlBase = rutaBase.substring(0, rutaBase.lastIndexOf('/') + 1);
+    const origen = window.location.origin;
+    const rutaCarpeta = window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/') + 1);
+    const urlBase = origen + rutaCarpeta;
 
     const listaReporte = [
-      { categoria: "Identidad", nombre: "Cédula de Ciudadanía (Soporte biométrico)", archivo: "cedula.jpg", disponible: true },
-      { categoria: "Identidad", nombre: "Pasaporte Oficial Vigente", archivo: "pasaporte.jpg", disponible: PROGRAMAS_ACTIVOS.tienePasaporte }
+      { categoria: "Identidad", nombre: "Cédula de Ciudadanía (Soporte biométrico)", archivo: "cedula.jpg", tipo: "IMAGEN", disponible: true },
+      { categoria: "Identidad", nombre: "Pasaporte Oficial Vigente", archivo: "pasaporte.jpg", tipo: "IMAGEN", disponible: PROGRAMAS_ACTIVOS.tienePasaporte }
     ];
 
     EXPEDIENTES_PROGRAMAS.forEach(prog => {
@@ -860,6 +897,7 @@
             categoria: prog.nombre,
             nombre: `${prog.voucher.nombre} (${prog.nombre})`,
             archivo: prog.voucher.archivo,
+            tipo: "PDF",
             disponible: true
           });
         }
@@ -869,6 +907,7 @@
               categoria: prog.nombre,
               nombre: leg.nombre,
               archivo: leg.archivo,
+              tipo: "PDF",
               disponible: true
             });
           }
@@ -880,6 +919,10 @@
     listaReporte.forEach(function(doc) {
       if (!doc.disponible) return;
       const linkCompleto = urlBase + doc.archivo;
+
+      const botonAccion = doc.tipo === 'IMAGEN'
+        ? `<button onclick="descargarImagen('${linkCompleto}', '${doc.archivo}')" style="display: inline-block; background: #0a192f; color: #fef08a; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 6px; border: 1px solid #d4af37; cursor: pointer;">📥 Descargar</button>`
+        : `<a href="${linkCompleto}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #0a192f; color: #fef08a; text-decoration: none; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 6px; border: 1px solid #d4af37;">📥 Descargar</a>`;
 
       filasTabla += `
         <tr>
@@ -893,7 +936,7 @@
             <span style="font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 4px; background: #dcfce7; color: #166534;">✓ DISPONIBLE</span>
           </td>
           <td style="padding: 9px 12px; border: 1px solid #cbd5e1; text-align: center;">
-            <a href="${linkCompleto}" target="_blank" download="${doc.archivo}" style="display: inline-block; background: #0a192f; color: #fef08a; text-decoration: none; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 6px; border: 1px solid #d4af37;">📥 Descargar</a>
+            ${botonAccion}
           </td>
         </tr>
       `;
@@ -930,6 +973,21 @@
             .paper { border: none; box-shadow: none; padding: 0; max-width: 100%; }
           }
         </style>
+        <script>
+          function descargarImagen(url, nombreArchivo) {
+            fetch(url)
+              .then(function(res) { return res.blob(); })
+              .then(function(blob) {
+                var a = document.createElement('a');
+                a.href = window.URL.createObjectURL(blob);
+                a.download = nombreArchivo;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+              })
+              .catch(function() { window.open(url, '_blank'); });
+          }
+        <\/script>
       </head>
       <body>
         <div class="top-bar">
@@ -996,20 +1054,25 @@
     }
   }
 
-  // SERVICE WORKER
+  // SERVICE WORKER CON DETECCIÓN AUTOMÁTICA EN SEGUNDO PLANO
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function() {
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function(reg) {
         reg.update();
-        reg.onupdatefound = function() {
-          const installingWorker = reg.installing;
-          installingWorker.onstatechange = function() {
-            if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              window.location.reload();
-            }
-          };
-        };
+        document.addEventListener('visibilitychange', function() {
+          if (document.visibilityState === 'visible') {
+            reg.update();
+          }
+        });
       }).catch(function(e) { console.log('Error offline', e); });
+
+      let refrescando = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function() {
+        if (!refrescando) {
+          refrescando = true;
+          window.location.reload();
+        }
+      });
     });
   }
 </script>
